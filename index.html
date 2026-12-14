@@ -62,17 +62,16 @@ function postalRed(cell){
 function redPostalRows(sheet){
  const result=new Set();for(const block of sheet?.data||[]){for(const [i,row] of (block.rowData||[]).entries()){if((row.values||[]).some(postalRed))result.add((block.startRow||0)+i);}}return result;
 }
-function calculatePostalTotals(main,rosa,mainRed,rosaRed){
- if(main[0]?.[1]!=='IMPORTO EURO'||main[0]?.[10]!=='IMPORTO NETTO A SCADENZA'||rosa[0]?.[10]!=='VALORE NOMINALE'||rosa[0]?.[8]!=='VALORE NETTO A SCADENZA')throw Error('Intestazioni dei buoni cambiate: verificare i totali.');
+function calculatePostalTotals(main,mainRed){
+ if(main[0]?.[1]!=='IMPORTO EURO'||main[0]?.[10]!=='IMPORTO NETTO A SCADENZA')throw Error('Intestazioni dei buoni cambiate: verificare i totali.');
  const isAmount=v=>typeof v==='number'&&Number.isFinite(v)&&v>0;
  const mainRows=main.slice(1).filter((r,i)=>!mainRed.has(i+1)&&isAmount(r[1])&&String(r[6]||'').trim()&&typeof r[4]==='number'&&!/ritirato|rimborsato|estinto/i.test(String(r[11]||''))&&!/poliz|casa formia/i.test(String(r[6]||''))&&!/libretto\s*smart/i.test(String(r[2]||'')));
- const rosaRows=rosa.slice(1).filter((r,i)=>!rosaRed.has(i+1)&&isAmount(r[10])&&String(r[1]||'').trim()&&String(r[9]||'').trim());
- const entries=[...mainRows.map(r=>({capital:r[1],net:r[10]})),...rosaRows.map(r=>({capital:r[10],net:r[8]}))];
+ const entries=mainRows.map(r=>({capital:r[1],net:r[10]}));
  const counts=new Map();for(const r of mainRows){const key=String(r[2]||'').trim();if(key)counts.set(key,(counts.get(key)||0)+1)}
  return {count:entries.length,capital:entries.reduce((a,r)=>a+r.capital,0),net:entries.reduce((a,r)=>a+(isAmount(r.net)?r.net:0),0),missing:entries.filter(r=>!isAmount(r.net)).length,flagged:mainRows.filter(r=>String(r[11]||'').trim()||/verificare/i.test(String(r[3]||''))).length,repeated:[...counts.values()].filter(n=>n>1).length};
 }
 function renderPostalTotals(){
- const d=data?.buoniTotals, note=d?(d.count+' registrazioni · Foglio1 e buoni rosa vernucci. Esclusi buoni in rosso (riscossi e reinvestiti), ritirati, polizza, casa e depositi Smart. '+(d.missing?d.missing+' senza importo a scadenza; totale netto parziale. ':'')+(d.flagged?d.flagged+' righe segnalate da verificare. ':'')+(d.repeated?d.repeated+' identificativi ripetuti mantenuti come registrati; verificare eventuali duplicati. ':'')):(data?.buoniError||'Dati dei buoni non disponibili.');
+ const d=data?.buoniTotals, note=d?(d.count+' registrazioni · solo Foglio1. Esclusi buoni di Rosa Vernucci (prospetto separato), buoni in rosso (riscossi e reinvestiti), ritirati, polizza, casa e depositi Smart. '+(d.missing?d.missing+' senza importo a scadenza; totale netto parziale. ':'')+(d.flagged?d.flagged+' righe segnalate da verificare. ':'')+(d.repeated?d.repeated+' identificativi ripetuti mantenuti come registrati; verificare eventuali duplicati. ':'')):(data?.buoniError||'Dati dei buoni non disponibili.');
  for(const id of ['buoniOverviewCards','buoniSummaryCards'])$(id).replaceChildren(card('Capitale sottoscritto',d?.capital??null,'Somma nominale dei buoni non ritirati','#2454a6'),card('Totale netto a scadenza',d?.net??null,'Importi netti indicati nei prospetti','#087f71'));
  for(const id of ['buoniOverviewNote','buoniSummaryNote'])$(id).textContent=note;
 }
@@ -259,26 +258,26 @@ async function requestBook(id, tabs, token, year, rawTabs){
  return {getSheetByName(tab){return {getDataRange(){return {getValues:()=>raw[tab]||[],getDisplayValues:()=>shown[tab]||[]}}}}};
 }
 async function readBuoni(id,token){
- const names=['Foglio1','buoni rosa vernucci','POLIZA SILVIA','CASA FORMIA','Foglio2','IMP*ANNO*SCADENZA','DEPOSITO * ANNO','Foglio7'];
+ const names=['Foglio1','POLIZA SILVIA','CASA FORMIA','Foglio2','IMP*ANNO*SCADENZA','DEPOSITO * ANNO','Foglio7'];
  const q=new URLSearchParams({valueRenderOption:'FORMATTED_VALUE',majorDimension:'ROWS'});
  for(const tab of names)q.append('ranges',"'"+tab.replace(/'/g,"''")+"'");
  const r=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(id)+'/values:batchGet?'+q,{headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit'});
  if(!r.ok)throw Error('Lettura del file buoni non riuscita (HTTP '+r.status+'). Verifica i permessi.');
  const out=await r.json(),tabs=names.map((title,i)=>({title,rows:out.valueRanges?.[i]?.values||[]}));
- const rawQuery=new URLSearchParams({valueRenderOption:'UNFORMATTED_VALUE',majorDimension:'ROWS'});rawQuery.append('ranges',"'Foglio1'!A:M");rawQuery.append('ranges',"'buoni rosa vernucci'!A:M");
+ const rawQuery=new URLSearchParams({valueRenderOption:'UNFORMATTED_VALUE',majorDimension:'ROWS'});rawQuery.append('ranges',"'Foglio1'!A:M");
  const rawResponse=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(id)+'/values:batchGet?'+rawQuery,{headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit'});
  if(!rawResponse.ok)return {tabs,error:'Totali non disponibili: lettura numerica non riuscita (HTTP '+rawResponse.status+').'};
  const raw=await rawResponse.json();
  try{
  const colorQuery=new URLSearchParams({includeGridData:'true',fields:'sheets(properties(title),data(startRow,rowData(values(effectiveFormat(backgroundColor,backgroundColorStyle,textFormat(foregroundColor,foregroundColorStyle))))) )'.replace(/\s/g,'')});
- colorQuery.append('ranges',"'Foglio1'!B1:B");colorQuery.append('ranges',"'buoni rosa vernucci'!K1:K");
+ colorQuery.append('ranges',"'Foglio1'!B1:B");
  const colorResponse=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(id)+'?'+colorQuery,{headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit'});
  if(!colorResponse.ok)throw Error('Totali non disponibili: impossibile verificare i buoni in rosso (HTTP '+colorResponse.status+').');
- const colors=await colorResponse.json(), mainSheet=colors.sheets?.find(s=>s.properties?.title==='Foglio1'), rosaSheet=colors.sheets?.find(s=>s.properties?.title==='buoni rosa vernucci');
- if(!mainSheet?.data?.length||!rosaSheet?.data?.length)throw Error('Colori dei buoni non disponibili: totale sospeso per evitare doppioni.');
- const mainRed=redPostalRows(mainSheet),rosaRed=redPostalRows(rosaSheet);
- const totals=calculatePostalTotals(raw.valueRanges?.[0]?.values||[],raw.valueRanges?.[1]?.values||[],mainRed,rosaRed);
- for(const tab of tabs){const excluded=tab.title==='Foglio1'?mainRed:tab.title==='buoni rosa vernucci'?rosaRed:null;if(excluded)tab.rows=tab.rows.filter((r,i)=>i===0||!excluded.has(i))}
+ const colors=await colorResponse.json(), mainSheet=colors.sheets?.find(s=>s.properties?.title==='Foglio1');
+ if(!mainSheet?.data?.length)throw Error('Colori dei buoni non disponibili: totale sospeso per evitare doppioni.');
+ const mainRed=redPostalRows(mainSheet);
+ const totals=calculatePostalTotals(raw.valueRanges?.[0]?.values||[],mainRed);
+ for(const tab of tabs){const excluded=tab.title==='Foglio1'?mainRed:null;if(excluded)tab.rows=tab.rows.filter((r,i)=>i===0||!excluded.has(i))}
  return {tabs,totals};
  }catch(e){return {tabs,error:e.message}}
 }
