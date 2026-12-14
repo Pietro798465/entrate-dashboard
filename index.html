@@ -101,7 +101,7 @@ function estimatePension(rows,now){
  const monthsCertified=Math.max(1,12-Math.max(0,start-certYear*12));
  for(let m=start;m<=end;m++){
  const y=Math.floor(m/12), contribution=y===certYear?certPaid/monthsCertified:monthly;
- value=value*(m===end?1:1+rm)+contribution;capital+=contribution;
+ value=value*(1+rm)+contribution;capital+=contribution;
  }
  return {monthly,certYear,certPaid,rate,capital,value,gain:value-capital,partial:!baseline&&!historic,baseline,historic,startYear:Math.floor(start/12),startMonth:start%12+1,date:now.toLocaleDateString('it-IT'),profile:String(get('Profilo di investimento')||'non confermato')};
 }
@@ -112,7 +112,7 @@ function renderPension(){
  root.replaceChildren(card('Contributo mensile',p?.monthly??null,'Versamento dichiarato','#2454a6'),card('Contributi annui previsti',p?p.monthly*12:null,'12 mensilità','#2454a6'),card(p?.partial?'Contributi dal '+p.certYear+' · parziale':'Capitale versato stimato',p?.capital??null,'Premi certificati + versamenti ipotizzati','#2454a6'),card(p?.partial?'Montante stimato parziale':'Montante stimato',p?.value??null,p?'Ipotesi '+(p.rate*100).toLocaleString('it-IT')+'% annuo composto':'Non disponibile','#087f71'));
  if(p)root.append(card('Rivalutazione stimata',p.gain,'Non è una certificazione del fondo','#8b62d3'));
  }
- const note=p?'Premi certificati '+p.certYear+': '+money(p.certPaid)+'. '+(p.partial?'Stima parziale dal '+p.certYear+': contributi anteriori non noti e non inclusi nei totali patrimoniali. ':p.baseline?'Montante e premi pregressi da dati inseriti nel foglio. ':'Stima dal mese iniziale indicato, ipotizzando contributi mensili costanti anche prima dell’anno certificato. ')+ 'Versamento del mese corrente incluso per ipotesi; contributi mensili a fine mese. Profilo '+p.profile+'. Stima al '+p.date+' prima di eventuali costi e imposte, non montante ufficiale.':'Dati non disponibili: verificare il foglio Previdenza complementare.';
+ const note=p?'Premi certificati '+p.certYear+': '+money(p.certPaid)+'. '+(p.partial?'Stima parziale dal '+p.certYear+': contributi anteriori non noti e non inclusi nei totali patrimoniali. ':p.baseline?'Montante e premi pregressi da dati inseriti nel foglio. ':'Stima dal mese iniziale indicato (data approssimativa da confermare), ipotizzando contributi mensili costanti anche prima dell’anno certificato. ')+ 'Versamento del mese corrente incluso per ipotesi; contributi mensili a fine mese. Profilo '+p.profile+'. Stima al '+p.date+' prima di eventuali costi e imposte, non montante ufficiale.':'Dati non disponibili: verificare il foglio Previdenza complementare.';
  for(const id of ['pensionOverviewNote','pensionAssetNote'])$(id).textContent=note;
 }
 function renderPostalTotals(){
